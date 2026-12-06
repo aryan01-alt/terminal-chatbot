@@ -1,13 +1,16 @@
+# LLM Starter Project: Terminal Chatbot → Document Q&A → Local RAG
 
-Replace the contents of your `README.md` file with this. It is written so anyone visiting your GitHub repository can 
-understand the project and run it from scratch in a few minutes.
+A 3-stage hands-on LLM project built in Python using the **Google Gemini API**, **Streamlit**, and **ChromaDB**. It demonstrates how modern AI applications evolve from a basic CLI script to a full Retrieval-Augmented Generation (RAG) system.
 
-```markdown
-# Terminal Chatbot & Document Q&A (LLM Starter Project)
+---
 
-A hands-on LLM project built in Python using the Google Gemini API. It progresses through two stages:
-1. **Stage 1 (`chatbot.py`):** A lightweight terminal-based AI chatbot with multi-turn conversation memory, system instructions, and temperature control.
-2. **Stage 2 (`app.py`):** A Streamlit web application that lets you upload a `.txt` or `.pdf` document and ask questions grounded strictly in that file.
+## Project Stages
+
+| Stage | File | What It Does | Core LLM Concepts Learned |
+| :--- | :--- | :--- | :--- |
+| **Stage 1** | `terminal-chatbot/chatbot.py` | Command-line chatbot with multi-turn memory | API calls, conversation history, `system_instruction`, `temperature` |
+| **Stage 2** | `terminal-chatbot/app.py` | Streamlit web UI for uploading a single `.txt` or `.pdf` and asking questions | Prompt grounding, PDF text extraction, Streamlit session state, context limits |
+| **Stage 3** | `terminal-chatbot/rag_app.py` | Multi-document RAG web app with local vector search and source chunk viewer | Text chunking with overlap, local embeddings, vector search (ChromaDB), reducing hallucinations |
 
 ---
 
@@ -16,44 +19,60 @@ A hands-on LLM project built in Python using the Google Gemini API. It progresse
 | Tool / Library | Purpose |
 | :--- | :--- |
 | **Python 3.10+** | Core programming language |
-| **Google Gen AI SDK (`google-genai`)** | Connects the app to Gemini (`gemini-3.8-flash`) |
-| **Streamlit** | Turns the Python script into an interactive web chat UI |
-| **pypdf** | Extracts text from uploaded PDF files |
-| **python-dotenv** | Loads the `GEMINI_API_KEY` securely from a local `.env` file |
+| **Google Gen AI SDK (`google-genai`)** | Connects the apps to Gemini (`gemini-3.8-flash`) |
+| **Streamlit** | Builds the interactive web chat interface for Stages 2 and 3 |
+| **pypdf** | Extracts text from uploaded `.pdf` files |
+| **ChromaDB** | In-memory vector database with built-in local embeddings (avoids embedding API rate limits) |
+| **python-dotenv** | Loads `GEMINI_API_KEY` securely from a local `.env` file |
 
 ---
 
-## How It Is Connected
+## How Everything Is Connected
+
+### Stage 1 & Stage 2 (Direct Prompting)
 
 ```text
-User (Terminal or Browser UI)
+User (Terminal or Streamlit UI)
         │
         ▼
-chatbot.py  /  app.py (Streamlit + pypdf)
+chatbot.py / app.py  ──► pypdf extracts text (Stage 2)
         │  loads GEMINI_API_KEY from .env
         ▼
 google-genai SDK (client.chats.create)
-        │  sends prompt + chat history + document text
+        │  sends chat history + document text in system_instruction
         ▼
 Gemini API (gemini-3.8-flash)
 
 ```
 
-* **Memory:** LLMs are stateless, so `client.chats.create()` manages and resends conversation history on every turn.
-* **Document Q&A (Stage 2):** `pypdf` extracts text from the uploaded file and injects it into the model's `system_instruction` so answers stay grounded in the document.
-* **Security:** Your API key is stored locally in `.env` and excluded from Git via `.gitignore`.
+### Stage 3 (RAG Pipeline)
+
+```text
+Uploaded PDFs / TXT Files
+        │
+        ▼
+pypdf + chunk_text()  ──► splits text into 800-char overlapping chunks
+        │
+        ▼
+ChromaDB (Local Embeddings)  ──► stores chunks & searches top 4 matches for each question
+        │
+        ▼
+Gemini API (gemini-3.8-flash)  ──► answers using ONLY the 4 retrieved chunks
+
+```
 
 ---
 
 ## Project Structure
 
 ```text
-llm/
+.
 ├── terminal-chatbot/
 │   ├── chatbot.py      # Stage 1: Terminal chatbot
-│   ├── app.py          # Stage 2: Streamlit Web UI + Document Q&A
-│   ├── .env            # Local API key (not tracked by Git)
-│   └── .gitignore      # Ignores .env
+│   ├── app.py          # Stage 2: Streamlit Web UI + Single-File Q&A
+│   ├── rag_app.py      # Stage 3: Multi-File RAG with ChromaDB
+│   ├── .env            # Local API key (ignored by Git — you create this)
+│   └── .gitignore      # Prevents .env from being uploaded
 └── README.md
 
 ```
@@ -61,6 +80,12 @@ llm/
 ---
 
 ## How to Set Up and Run Locally
+
+### Prerequisites
+
+* **Python 3.10 or higher** installed
+* **Git** installed
+* A free **Gemini API key** from [Google AI Studio](https://aistudio.google.com/app/apikey)
 
 ### 1. Clone the Repository
 
@@ -70,7 +95,7 @@ cd terminal-chatbot
 
 ```
 
-### 2. Create and Activate a Virtual Environment (Recommended)
+### 2. Create and Activate a Virtual Environment
 
 **Windows (PowerShell):**
 
@@ -80,6 +105,8 @@ python -m venv .venv
 
 ```
 
+*(If PowerShell blocks script activation, run `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser` once and try again, or call Python directly with `.\.venv\Scripts\python.exe`.)*
+
 **Mac / Linux:**
 
 ```bash
@@ -88,38 +115,64 @@ source .venv/bin/activate
 
 ```
 
-### 3. Install Dependencies
+### 3. Install All Dependencies
 
 ```bash
-pip install -U google-genai streamlit pypdf python-dotenv
+pip install -U google-genai streamlit pypdf python-dotenv chromadb
 
 ```
 
-### 4. Get and Connect Your Gemini API Key
+### 4. Add Your Gemini API Key
 
 1. Go to [Google AI Studio](https://aistudio.google.com/app/apikey) and click **Create API key**.
 2. Inside the `terminal-chatbot/` folder, create a file named `.env`.
-3. Add your key to `.env` (no quotes or spaces):
+3. Paste your key in this exact format (no quotes, no spaces around `=`):
 
 ```env
 GEMINI_API_KEY=your_actual_api_key_here
 
-### 5. Run the Project
+*(Never commit `.env` to GitHub. It is already listed in `.gitignore`.)*
 
-**Option A — Run Stage 1 (Terminal Chatbot):**
+---
+
+## How to Run Each Stage
+
+### Run Stage 1 (Terminal Chatbot)
 
 ```bash
 python terminal-chatbot/chatbot.py
 
 ```
 
-Type your message and press Enter. Type `quit` or `exit` to stop.
+* Type any message and press **Enter**.
+* Type `quit` or `exit` to stop.
 
-**Option B — Run Stage 2 (Web UI + Document Q&A):**
+### Run Stage 2 (Web UI + Single-File Q&A)
 
 ```bash
 streamlit run terminal-chatbot/app.py
 
 ```
 
-Your browser will open at `http://localhost:8501`. Upload a `.txt` or `.pdf` file in the left sidebar and start asking questions.
+* Opens in your browser at `http://localhost:8501`.
+* Upload a `.txt` or `.pdf` file in the left sidebar and ask questions about it.
+
+### Run Stage 3 (Large / Multi-Document RAG)
+
+```bash
+streamlit run terminal-chatbot/rag_app.py
+
+```
+
+* Opens in your browser at `http://localhost:8501`.
+* Upload one or more `.txt` or `.pdf` files in the left sidebar.
+* Ask questions and click **"View retrieved chunks"** under any reply to inspect the exact passages used.
+* **First-run note:** The very first time you upload a file in Stage 3, ChromaDB downloads a small (~80 MB) local embedding model once. After that, document indexing runs completely offline with no embedding API rate limits.
+
+---
+
+## Troubleshooting
+
+* **Import errors in VS Code:** Make sure VS Code is using the `.venv` Python interpreter (`Ctrl + Shift + P` → **Python: Select Interpreter** → choose `.venv`).
+* **API key not found:** Verify that your `.env` file is inside the `terminal-chatbot/` folder and the variable is spelled `GEMINI_API_KEY`.
+* **Stopping a Streamlit app:** Press `Ctrl + C` in the terminal.
